@@ -1,7 +1,7 @@
 name: Build Windows Launcher
 
 on:
-  workflow_dispatch: # 允許手動點擊按鈕觸發編譯
+  workflow_dispatch:
 
 jobs:
   build:
@@ -10,16 +10,34 @@ jobs:
       - name: 取得程式碼
         uses: actions/checkout@v4
 
-      - name: 設定 Rust 環境
+      - name: 從原始碼重編 32 位元 l38ddraw.dll（取代舊預編譯檔）
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          if not defined VSINSTALL (
+            echo MSVC build tools not found
+            exit /b 1
+          )
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars32.bat"
+          if errorlevel 1 exit /b 1
+
+          if not exist out_obj mkdir out_obj
+          if not exist ddraw_inproc\build mkdir ddraw_inproc\build
+          cl.exe /nologo /O2 /MT /EHsc /LD /W3 /utf-8 /I ddraw_inproc\src ddraw_inproc\src\main.cpp ddraw_inproc\src\present.cpp ddraw_inproc\src\ime.cpp ddraw_inproc\src\log.cpp /Foout_obj\ /Feddraw_inproc\build\l38ddraw.dll /link user32.lib gdi32.lib d3d11.lib dxgi.lib
+          if errorlevel 1 exit /b 1
+
+          dumpbin.exe /headers ddraw_inproc\build\l38ddraw.dll | findstr /C:"machine"
+
+      - name: 設定 32 位元 Rust 環境
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc
+          targets: i686-pc-windows-msvc
 
-      - name: 編譯 Release 版本
-        run: cargo build --release
+      - name: 編譯 32 位元 Release 版本
+        run: cargo build --release --target i686-pc-windows-msvc
 
       - name: 打包產出的執行檔
         uses: actions/upload-artifact@v4
         with:
-          name: launcher-windows
-          path: target/release/*.exe
+          name: launcher-windows-x86
+          path: target/i686-pc-windows-msvc/release/*.exe
