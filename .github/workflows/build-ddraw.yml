@@ -1,0 +1,35 @@
+name: Build 32-bit l38ddraw.dll
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-dll:
+    runs-on: windows-latest
+    steps:
+      - name: 取得程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 32 位元 MSVC 環境並編譯 DLL
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          if not defined VSINSTALL (
+            echo MSVC build tools not found
+            exit /b 1
+          )
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars32.bat"
+          if errorlevel 1 exit /b 1
+
+          if not exist out mkdir out
+          cl.exe /nologo /O2 /MT /EHsc /LD /W3 /utf-8 /I ddraw_inproc\src ddraw_inproc\src\main.cpp ddraw_inproc\src\present.cpp ddraw_inproc\src\ime.cpp ddraw_inproc\src\log.cpp /Foout\ /Feout\l38ddraw.dll /link user32.lib gdi32.lib d3d11.lib dxgi.lib
+          if errorlevel 1 exit /b 1
+
+          dumpbin.exe /headers out\l38ddraw.dll | findstr /C:"machine"
+          dir out\l38ddraw.dll
+
+      - name: 打包產出的 l38ddraw.dll
+        uses: actions/upload-artifact@v4
+        with:
+          name: l38ddraw-x86
+          path: out/l38ddraw.dll
